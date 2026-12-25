@@ -318,17 +318,32 @@ function render() {
       <td><div class="row-actions">
         <button class="btn ghost small" data-edit="${d.id}">Editar</button>
         ${d.status !== "archived" ? `<button class="btn ghost small" data-arch="${d.id}">Arquivar</button>` : `<button class="btn ghost small" data-unarch="${d.id}">Restaurar</button>`}
+        <button class="btn ghost small" style="color:#ff6b6b;border-color:#ff6b6b66" data-del="${d.id}">Excluir</button>
       </div></td>
     </tr>`).join("");
   document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openForm(all.find(d => d.id === b.dataset.edit)));
   document.querySelectorAll("[data-arch]").forEach(b => b.onclick = () => setStatus(b.dataset.arch, "archived"));
   document.querySelectorAll("[data-unarch]").forEach(b => b.onclick = () => setStatus(b.dataset.unarch, "draft"));
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => delDevotional(all.find(d => d.id === b.dataset.del)));
 }
 $("filter").onchange = render;
 async function setStatus(id, status) {
   if (status === "archived" && !confirm("Arquivar este devocional? Ele some do app, mas pode ser restaurado depois.")) return;
   const { error } = await sb.from("devotionals").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) return alert("Erro: " + error.message);
+  load();
+}
+// Exclui de vez: o devocional, o progresso/favoritos ligados a ele e os arquivos de áudio e imagem.
+async function delDevotional(d) {
+  if (!d) return;
+  if (!confirm('Excluir de vez o devocional "' + d.title + '"?\n\nEle sai do app e não pode ser recuperado. Áudio e imagem também são apagados.')) return;
+  const paths = [d.audio_url, d.image_url].filter(Boolean).map(u => {
+    const k = "/object/public/" + BUCKET + "/"; const i = u.indexOf(k);
+    return i < 0 ? null : decodeURIComponent(u.slice(i + k.length).split("?")[0]);
+  }).filter(Boolean);
+  const { error } = await sb.from("devotionals").delete().eq("id", d.id);
+  if (error) return alert("Erro: " + error.message);
+  if (paths.length) await sb.storage.from(BUCKET).remove(paths);
   load();
 }
 
